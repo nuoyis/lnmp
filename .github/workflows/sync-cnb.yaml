@@ -1,24 +1,38 @@
 name: Sync to CNB
-on: 
+
+on:
   push:
+    branches:
+      - main
   workflow_dispatch: # 支持手动触发
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-cnb
+  cancel-in-progress: true
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      
+
       - name: Sync to CNB Repository
+        env:
+          # 规范名优先，旧 secret 兜底；迁移完成后删除 || 后的旧名
+          PLUGIN_USERNAME: ${{ secrets.key_git_username || 'cnb' }}
+          PLUGIN_PASSWORD: ${{ secrets.key_git_passwd || secrets.GIT_PASSWORD }}
         run: |
           docker run --rm \
-            -v ${{ github.workspace }}:${{ github.workspace }} \
-            -w ${{ github.workspace }} \
+            -v "${{ github.workspace }}:${{ github.workspace }}" \
+            -w "${{ github.workspace }}" \
             -e PLUGIN_TARGET_URL="https://cnb.cool/nuoyis/lnmp.git" \
             -e PLUGIN_AUTH_TYPE="https" \
-            -e PLUGIN_USERNAME="cnb" \
-            -e PLUGIN_PASSWORD=${{ secrets.GIT_PASSWORD }} \
+            -e PLUGIN_USERNAME \
+            -e PLUGIN_PASSWORD \
             -e PLUGIN_FORCE="true" \
             tencentcom/git-sync

@@ -14,6 +14,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
+  # 新变量优先；未创建时回退旧 secret，保证迁移期流水线不断
+  HUB_DOCKER_HUB_UNAME: ${{ vars.hub_docker_hub_uname || secrets.DOCKERHUB_USERNAME }}
+  HUB_DOCKER_ALIYUN_UNAME: ${{ vars.hub_docker_aliyun_uname || secrets.ALIYUN_DOCKER_USERNAME }}
+
 jobs:
   lnmp-builds:
     strategy:
@@ -25,7 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Login GHCR
-        run: docker login ghcr.io -u ${{ github.actor }} --password=${{ secrets.GITHUB_TOKEN }}
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: lnmp config
         run: |
           mkdir -p build/{config,software}
@@ -35,9 +43,9 @@ jobs:
           cp -r Dockerfile build/
           cp -r versions.json build/
       - name: lnmp docker build
-        run: docker build --compress --squash --no-cache --build-arg BUILD_TYPE=${{ matrix.build_type }} -t ghcr.io/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }} build
+        run: docker build --compress --squash --no-cache --build-arg BUILD_TYPE=${{ matrix.build_type }} -t ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:${{ matrix.arch }} build
       - name: push GHCR
-        run: docker push ghcr.io/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }}
+        run: docker push ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:${{ matrix.arch }}
 
   ci-test-and-push:
     strategy:
@@ -49,65 +57,71 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Pull images
-        run: docker pull ghcr.io/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }}
+        run: docker pull ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:${{ matrix.arch }}
       - name: Run container
         run: |
-          docker run -d --name ${{ matrix.build_type }}-test -p 8080:80 ghcr.io/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }}
+          docker run -d --name ${{ matrix.build_type }}-test -p 8080:80 ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:${{ matrix.arch }}
           sleep 60
           docker logs ${{ matrix.build_type }}-test
       - name: Run CI test
         run: docker exec ${{ matrix.build_type }}-test /web/healthcheck.sh
-      - name: Log in to dockerhub and aliyun dockerhub
+      - name: Log in to Docker Hub and Aliyun ACR
         uses: nick-fields/retry@v2
+        env:
+          HUB_DOCKER_HUB_PASSWD: ${{ secrets.hub_docker_hub_passwd || secrets.DOCKERHUB_TOKEN }}
+          HUB_DOCKER_ALIYUN_PASSWD: ${{ secrets.hub_docker_aliyun_passwd || secrets.ALIYUN_DOCKER_PASSWORD }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           command: |
-            docker login --username=${{ secrets.DOCKERHUB_USERNAME }} --password=${{ secrets.DOCKERHUB_TOKEN }}
-            docker login --username=${{ secrets.ALIYUN_DOCKER_USERNAME }} --password=${{ secrets.ALIYUN_DOCKER_PASSWORD }} registry.cn-hangzhou.aliyuncs.com
+            echo "$HUB_DOCKER_HUB_PASSWD" | docker login -u "$HUB_DOCKER_HUB_UNAME" --password-stdin
+            echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
       - name: lnmp docker push
         uses: nick-fields/retry@v2
         with:
           timeout_minutes: 10
           max_attempts: 3
           command: |
-            docker tag ghcr.io/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }} nuoyis1024/${{ matrix.build_type }}:${{ matrix.arch }}
-            docker tag ghcr.io/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }} registry.cn-hangzhou.aliyuncs.com/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }}
-            docker push nuoyis1024/${{ matrix.build_type }}:${{ matrix.arch }}
-            docker push registry.cn-hangzhou.aliyuncs.com/nuoyis/${{ matrix.build_type }}:${{ matrix.arch }}
+            docker tag ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:${{ matrix.arch }} $HUB_DOCKER_HUB_UNAME/${{ matrix.build_type }}:${{ matrix.arch }}
+            docker tag ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:${{ matrix.arch }} $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/${{ matrix.build_type }}:${{ matrix.arch }}
+            docker push $HUB_DOCKER_HUB_UNAME/${{ matrix.build_type }}:${{ matrix.arch }}
+            docker push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/${{ matrix.build_type }}:${{ matrix.arch }}
   
   create-manifest:
     runs-on: ubuntu-24.04
     needs: [lnmp-builds,ci-test-and-push]
     steps:
       - uses: actions/checkout@v4
-      - name: Log in to dockerhub and aliyun dockerhub
+      - name: Log in to Docker Hub and Aliyun ACR
         uses: nick-fields/retry@v2
+        env:
+          HUB_DOCKER_HUB_PASSWD: ${{ secrets.hub_docker_hub_passwd || secrets.DOCKERHUB_TOKEN }}
+          HUB_DOCKER_ALIYUN_PASSWD: ${{ secrets.hub_docker_aliyun_passwd || secrets.ALIYUN_DOCKER_PASSWORD }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           command: |
-            docker login --username=${{ secrets.DOCKERHUB_USERNAME }} --password=${{ secrets.DOCKERHUB_TOKEN }}
-            docker login --username=${{ secrets.ALIYUN_DOCKER_USERNAME }} --password=${{ secrets.ALIYUN_DOCKER_PASSWORD }} registry.cn-hangzhou.aliyuncs.com
+            echo "$HUB_DOCKER_HUB_PASSWD" | docker login -u "$HUB_DOCKER_HUB_UNAME" --password-stdin
+            echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
       - name: Create & Push Multi-arch Manifest
         uses: nick-fields/retry@v2
         with:
           timeout_minutes: 10
           max_attempts: 3
           command: |
-            docker manifest create nuoyis1024/lnmp-np:latest \
-              --amend nuoyis1024/lnmp-np:amd64 \
-              --amend nuoyis1024/lnmp-np:arm64
-            docker manifest push nuoyis1024/lnmp-np:latest
-            docker manifest create registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp-np:latest \
-              --amend registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp-np:amd64 \
-              --amend registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp-np:arm64
-            docker manifest push registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp-np:latest
-            docker manifest create nuoyis1024/lnmp:latest \
-              --amend nuoyis1024/lnmp:amd64 \
-              --amend nuoyis1024/lnmp:arm64
-            docker manifest push nuoyis1024/lnmp:latest
-            docker manifest create registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp:latest \
-              --amend registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp:amd64 \
-              --amend registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp:arm64
-            docker manifest push registry.cn-hangzhou.aliyuncs.com/nuoyis/lnmp:latest
+            docker manifest create $HUB_DOCKER_HUB_UNAME/lnmp-np:latest \
+              --amend $HUB_DOCKER_HUB_UNAME/lnmp-np:amd64 \
+              --amend $HUB_DOCKER_HUB_UNAME/lnmp-np:arm64
+            docker manifest push $HUB_DOCKER_HUB_UNAME/lnmp-np:latest
+            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:latest \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:amd64 \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:arm64
+            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:latest
+            docker manifest create $HUB_DOCKER_HUB_UNAME/lnmp:latest \
+              --amend $HUB_DOCKER_HUB_UNAME/lnmp:amd64 \
+              --amend $HUB_DOCKER_HUB_UNAME/lnmp:arm64
+            docker manifest push $HUB_DOCKER_HUB_UNAME/lnmp:latest
+            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:latest \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:amd64 \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:arm64
+            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:latest

@@ -28,6 +28,10 @@ nginx采用全局抹掉版本号方式对外提供服务，对使用用户更安
 ## 构建方法
 1. 采取github-actions(arm64 + amd64)自动构建并检测镜像
 
+## CI/CD 变量规范
+
+流水线变量与密钥的命名、迁移规则见 [.github/PIPELINE_VARIABLES.md](.github/PIPELINE_VARIABLES.md)。
+
 ## 结尾
 欢迎使用该镜像来部署你的站点,使用php仅需include就行开启https/https3
 仅需include head.conf即可开启同时为用户在conf页面提供了两个模板，一个是全部无缩减版本，用于防止镜像bug,一个是精简版本，仅需复制修改少量内容即可上线网站  
