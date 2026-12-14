@@ -35,14 +35,16 @@ main:
         - name: compute release tag
           script: |
             set -eu
-            if [ "$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)" = "true" ]; then
+            if [ -f .git/shallow ]; then
               git fetch --unshallow --tags --quiet 2>/dev/null || git fetch --tags --force --quiet
             else
               git fetch --tags --force --quiet
             fi
+            # CNB 镜像默认不带 tag，从公开的 GitHub 仓库补拉 tag 用于版本号计算
+            git fetch --tags --force https://github.com/nuoyis/lnmp.git 2>/dev/null || true
             latest="$(git describe --tags --abbrev=0 2>/dev/null || true)"
             if [ -z "$latest" ]; then
-              version="0.0.1"
+              version="${CNB_COMMIT_SHORT}"
             elif [ "$(git rev-list -n 1 "$latest")" = "${CNB_COMMIT}" ]; then
               version="${latest#v}"
             else

@@ -19,9 +19,11 @@ GitHub 不再登录/推送阿里云；阿里云镜像全部由 CNB 构建。
 相关文件：`start.sh`、`Dockerfile`、`config/**`、`software/**`、`.cnb.yml`、`lnmp-np/**`、`lnmp/**`。
 
 版本号计算与 GitHub Actions 的 `tag-branch-release` 一致：
+- CNB 镜像默认不带 tag，流水线会先从公开的 GitHub 仓库补拉 tag；
 - 取离当前提交最近的 tag；
 - 如果当前提交已经打过 tag，直接用该 tag；
-- 否则 patch +1，生成下一个版本号。
+- 否则 patch +1，生成下一个版本号；
+- 如果 GitHub 也拉不到 tag，用 commit 短哈希兜底，避免用 `0.0.1` 覆盖旧标签。
 
 因此 GitHub 和 CNB 在同一次 push 上会得到同一个版本号，不会互相顶掉。
 
