@@ -17,7 +17,6 @@ main:
         - 'Dockerfile'
         - 'config/**'
         - 'software/**'
-        - '.cnb.yml'
         - 'lnmp-np/**'
         - 'lnmp/**'
       runner:
@@ -110,7 +109,6 @@ dev:
         - 'Dockerfile'
         - 'config/**'
         - 'software/**'
-        - '.cnb.yml'
         - 'lnmp-np/**'
         - 'lnmp/**'
       runner:

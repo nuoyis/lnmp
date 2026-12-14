@@ -16,7 +16,9 @@ GitHub 不再登录/推送阿里云；阿里云镜像全部由 CNB 构建。
 | `main` | push（相关文件变更） | `lnmp-np` / `lnmp` 的 `latest` + 版本号（如 `1.2.3`） |
 | `dev` | push（相关文件变更） | `lnmp-np` / `lnmp` 的 `dev` |
 
-相关文件：`start.sh`、`Dockerfile`、`config/**`、`software/**`、`.cnb.yml`、`lnmp-np/**`、`lnmp/**`。
+相关文件：`start.sh`、`Dockerfile`、`config/**`、`software/**`、`lnmp-np/**`、`lnmp/**`。
+
+> `.cnb.yml` 本身的变更不会自动触发构建（避免只改配置就重跑几小时）。首次上线或修改流水线后，在 CNB 页面手动运行一次 `aliyun-main` 验证。
 
 版本号计算与 GitHub Actions 的 `tag-branch-release` 一致：
 - CNB 镜像默认不带 tag，流水线会先从公开的 GitHub 仓库补拉 tag；
@@ -76,7 +78,7 @@ GitHub 的 `.github/workflows/sync-cnb.yaml` 会把 `main` 推送到 CNB 镜像�
 1. 先在本仓库 `main` 合并 `.cnb.yml` 和 `CNB.md`；
 2. 在 CNB 创建密钥仓库 `nuoyis/lnmp-secrets`，填好 `aliyun.yml`；
 3. 手动触发一次 GitHub 的 `Sync to CNB`（或等下一次 main push）；
-4. CNB 收到 push 后自动执行 `aliyun-main`，检查日志里的 `docker buildx` 和 `docker push`。
+4. 在 CNB 页面手动运行一次 `aliyun-main`（`.cnb.yml` 变更本身不会自动触发构建），检查日志里的 `docker buildx` 和 `docker push`。
 
 > CNB 首次构建会跑 `lnmp-np` 和 `lnmp` 两套镜像，耗时较长；建议先在 CNB 页面手动触发 `aliyun-main` 观察一次。
 
