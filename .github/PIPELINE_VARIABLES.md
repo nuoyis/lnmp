@@ -65,8 +65,9 @@ ghcr.io/${{ github.repository_owner }}/<image>:<tag>
 Variables 示例：
 
 ```
-hub_docker_hub_uname     = nuoyis1024
-hub_docker_aliyun_uname  = nuoyis
+hub_docker_hub_uname        = nuoyis1024
+hub_docker_aliyun_uname     = <阿里云登录用户名>
+hub_docker_aliyun_namespace = nuoyis
 ```
 
 Secrets 示例：
@@ -98,7 +99,7 @@ steps:
 
 ```
 $HUB_DOCKER_HUB_UNAME/<image>:<tag>
-$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/<image>:<tag>
+$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/<image>:<tag>
 ```
 
 硬规则：
@@ -106,7 +107,7 @@ $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/<image>:<tag>
 - 统一 `--password-stdin`，禁止 `--password=...`。
 - 登录密码只放 step 的 `env`，不直接写进 `run` 的 `${{ }}`，避免命令行回显。
 - 一个 registry 一套变量，不跨 registry 复用。
-- Docker Hub 的 `uname` 同时是登录名和镜像命名空间；命名空间不一致时才加 `_namespace`。
+- Docker Hub 的 `uname` 同时是登录名和镜像命名空间；阿里云登录名与命名空间可能不同，命名空间用 `_namespace`（本仓库为 `nuoyis`）。
 
 ## 4. 跨平台 git 凭据
 
@@ -173,7 +174,8 @@ BAR: ${{ secrets.hub_docker_hub_passwd || secrets.DOCKERHUB_TOKEN }}
 Variables：
 
 - `hub_docker_hub_uname = nuoyis1024`（已建）
-- `hub_docker_aliyun_uname = <阿里云登录用户名>`（待建；未建时回退 `ALIYUN_DOCKER_USERNAME`）
+- `hub_docker_aliyun_uname = <阿里云登录用户名>`（待建，仅用于登录；未建时回退 `ALIYUN_DOCKER_USERNAME`）
+- `hub_docker_aliyun_namespace = nuoyis`（已建）
 
 Secrets：
 

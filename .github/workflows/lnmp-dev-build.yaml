@@ -27,6 +27,8 @@ env:
   # 新变量优先；未创建时回退旧 secret，保证迁移期流水线不断
   HUB_DOCKER_HUB_UNAME: ${{ vars.hub_docker_hub_uname || secrets.DOCKERHUB_USERNAME }}
   HUB_DOCKER_ALIYUN_UNAME: ${{ vars.hub_docker_aliyun_uname || secrets.ALIYUN_DOCKER_USERNAME }}
+  # 阿里云登录用户名与镜像命名空间可能不同，命名空间单独取变量
+  HUB_DOCKER_ALIYUN_NAMESPACE: ${{ vars.hub_docker_aliyun_namespace || 'nuoyis' }}
 
 jobs:
   lnmp-builds:
@@ -92,9 +94,9 @@ jobs:
           max_attempts: 3
           command: |
             docker tag ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:dev-${{ matrix.arch }} $HUB_DOCKER_HUB_UNAME/${{ matrix.build_type }}:dev-${{ matrix.arch }}
-            docker tag ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:dev-${{ matrix.arch }} $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/${{ matrix.build_type }}:dev-${{ matrix.arch }}
+            docker tag ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:dev-${{ matrix.arch }} $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/${{ matrix.build_type }}:dev-${{ matrix.arch }}
             docker push $HUB_DOCKER_HUB_UNAME/${{ matrix.build_type }}:dev-${{ matrix.arch }}
-            docker push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/${{ matrix.build_type }}:dev-${{ matrix.arch }}
+            docker push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/${{ matrix.build_type }}:dev-${{ matrix.arch }}
   
   create-manifest:
     runs-on: ubuntu-24.04
@@ -122,15 +124,15 @@ jobs:
               --amend $HUB_DOCKER_HUB_UNAME/lnmp-np:dev-amd64 \
               --amend $HUB_DOCKER_HUB_UNAME/lnmp-np:dev-arm64
             docker manifest push $HUB_DOCKER_HUB_UNAME/lnmp-np:dev
-            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:dev \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:dev-amd64 \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:dev-arm64
-            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp-np:dev
+            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev-amd64 \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev-arm64
+            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev
             docker manifest create $HUB_DOCKER_HUB_UNAME/lnmp:dev \
               --amend $HUB_DOCKER_HUB_UNAME/lnmp:dev-amd64 \
               --amend $HUB_DOCKER_HUB_UNAME/lnmp:dev-arm64
             docker manifest push $HUB_DOCKER_HUB_UNAME/lnmp:dev
-            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:dev \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:dev-amd64 \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:dev-arm64
-            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_UNAME/lnmp:dev
+            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev-amd64 \
+              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev-arm64
+            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev
