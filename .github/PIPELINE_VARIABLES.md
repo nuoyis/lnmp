@@ -1,8 +1,17 @@
 # 流水线变量命名规范
 
-> 版本：v1 · 2026-12-14  
-> 适用：`nuoyis/*` 全部 GitHub Actions 工作流  
+> 版本：v1.1 · 2026-12-14  
+> 适用：`nuoyis/*` 的 GitHub Actions 与 CNB 流水线  
 > 首批落地：`nuoyis/lnmp`、`nuoyis/makedown`
+
+## 0. 平台分工
+
+| 平台 | 负责 |
+| --- | --- |
+| GitHub Actions | GHCR 构建/测试中转、Docker Hub 推送、GitHub Release |
+| CNB（`.cnb.yml`） | 阿里云 ACR 构建/推送 |
+
+同一个 registry 只由一个平台负责；GitHub 不再登录/推送阿里云。
 
 ## 1. 优先级：能用内置的，绝不自定义
 
@@ -60,52 +69,66 @@ ghcr.io/${{ github.repository_owner }}/<image>:<tag>
 - `ghcr.io/nuoyis/...` 这类硬编码 owner
 - `--password=${{ ... }}` 把密码放进命令行
 
-### 3.2 Docker Hub / 阿里云 ACR
+### 3.2 Docker Hub（GitHub Actions）
 
-Variables 示例：
-
-```
-hub_docker_hub_uname        = nuoyis1024
-hub_docker_aliyun_uname     = <阿里云登录用户名>
-hub_docker_aliyun_namespace = nuoyis
-```
-
-Secrets 示例：
+Variables：
 
 ```
-hub_docker_hub_passwd     = Docker Hub access token
-hub_docker_aliyun_passwd  = 阿里云 ACR 密码
+hub_docker_hub_uname = nuoyis1024
 ```
 
-workflow 写法：
+Secrets：
+
+```
+hub_docker_hub_passwd = Docker Hub access token
+```
+
+workflow：
+
+```yaml
+env:
+  HUB_DOCKER_HUB_UNAME: ${{ vars.hub_docker_hub_uname }}
+
+steps:
+  - name: Log in to Docker Hub
+    env:
+      HUB_DOCKER_HUB_PASSWD: ${{ secrets.hub_docker_hub_passwd }}
+    run: |
+      echo "$HUB_DOCKER_HUB_PASSWD" | docker login -u "$HUB_DOCKER_HUB_UNAME" --password-stdin
+```
+
+镜像路径：`$HUB_DOCKER_HUB_UNAME/<image>:<tag>`
+
+### 3.3 阿里云 ACR（CNB）
+
+阿里云由 CNB 的 `.cnb.yml` 负责，GitHub Actions 不再登录阿里云。
+
+CNB 密钥仓库文件（例如 `nuoyis/lnmp-secrets/aliyun.yml`）：
+
+```yaml
+HUB_DOCKER_ALIYUN_UNAME: "<阿里云登录用户名>"
+HUB_DOCKER_ALIYUN_PASSWD: "<阿里云 ACR 密码>"
+```
+
+`.cnb.yml`：
 
 ```yaml
 env:
   ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
-  HUB_DOCKER_HUB_UNAME: ${{ vars.hub_docker_hub_uname }}
-  HUB_DOCKER_ALIYUN_UNAME: ${{ vars.hub_docker_aliyun_uname }}
-
-steps:
-  - name: Log in to Docker Hub and Aliyun ACR
-    env:
-      HUB_DOCKER_HUB_PASSWD: ${{ secrets.hub_docker_hub_passwd }}
-      HUB_DOCKER_ALIYUN_PASSWD: ${{ secrets.hub_docker_aliyun_passwd }}
-    run: |
-      echo "$HUB_DOCKER_HUB_PASSWD" | docker login -u "$HUB_DOCKER_HUB_UNAME" --password-stdin
-      echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
+  HUB_DOCKER_ALIYUN_NAMESPACE: nuoyis
+imports:
+  - https://cnb.cool/nuoyis/lnmp-secrets/-/blob/main/aliyun.yml
+stages:
+  - name: docker login aliyun
+    script: echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
 ```
 
-镜像路径统一写成：
-
-```
-$HUB_DOCKER_HUB_UNAME/<image>:<tag>
-$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/<image>:<tag>
-```
+镜像路径：`$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/<image>:<tag>`
 
 硬规则：
 
 - 统一 `--password-stdin`，禁止 `--password=...`。
-- 登录密码只放 step 的 `env`，不直接写进 `run` 的 `${{ }}`，避免命令行回显。
+- 密码只放 GitHub step `env` 或 CNB 密钥仓库，不写进命令行。
 - 一个 registry 一套变量，不跨 registry 复用。
 - Docker Hub 的 `uname` 同时是登录名和镜像命名空间；阿里云登录名与命名空间可能不同，命名空间用 `_namespace`（本仓库为 `nuoyis`）。
 
@@ -162,8 +185,8 @@ BAR: ${{ secrets.hub_docker_hub_passwd || secrets.DOCKERHUB_TOKEN }}
 | --- | --- |
 | `DOCKERHUB_USERNAME` | `hub_docker_hub_uname` |
 | `DOCKERHUB_TOKEN` | `hub_docker_hub_passwd` |
-| `ALIYUN_DOCKER_USERNAME` | `hub_docker_aliyun_uname` |
-| `ALIYUN_DOCKER_PASSWORD` | `hub_docker_aliyun_passwd` |
+| `ALIYUN_DOCKER_USERNAME` | `HUB_DOCKER_ALIYUN_UNAME`（CNB 密钥仓库） |
+| `ALIYUN_DOCKER_PASSWORD` | `HUB_DOCKER_ALIYUN_PASSWD`（CNB 密钥仓库） |
 | `GIT_PASSWORD` | `key_git_passwd` |
 | `HEXO_REPO_TOKEN` | `key_github_token` |
 | `MY_PAT_TOKEN` / `PERSONAL_TOKEN` | 按用途归入 `key_github_token` |
@@ -171,22 +194,35 @@ BAR: ${{ secrets.hub_docker_hub_passwd || secrets.DOCKERHUB_TOKEN }}
 
 ## 7. lnmp 仓库落地清单
 
+### GitHub Actions（Docker Hub）
+
 Variables：
 
 - `hub_docker_hub_uname = nuoyis1024`（已建）
-- `hub_docker_aliyun_uname = <阿里云登录用户名>`（待建，仅用于登录；未建时回退 `ALIYUN_DOCKER_USERNAME`）
-- `hub_docker_aliyun_namespace = nuoyis`（已建）
 
 Secrets：
 
 - `hub_docker_hub_passwd`（待建）
-- `hub_docker_aliyun_passwd`（待建）
 - `key_git_username = cnb`（已建）
 - `key_git_passwd`（待建；未建时回退 `GIT_PASSWORD`）
 
+### CNB（阿里云 ACR）
+
+CNB 密钥仓库 `nuoyis/lnmp-secrets` 的 `aliyun.yml`：
+
+- `HUB_DOCKER_ALIYUN_UNAME`（待建）
+- `HUB_DOCKER_ALIYUN_PASSWD`（待建）
+
+`.cnb.yml` 普通 env：
+
+- `HUB_DOCKER_ALIYUN_NAMESPACE = nuoyis`（已写死，可按实际命名空间改）
+
+GitHub 侧的 `ALIYUN_DOCKER_USERNAME` / `ALIYUN_DOCKER_PASSWORD` 已不再被任何 workflow 使用，确认 CNB 可用后从 GitHub 删除。
+
 迁移完成检查：
 
-1. `Settings → Variables` 中 `hub_docker_*` 就位。
-2. `Settings → Secrets` 中新名就位。
-3. 删除 workflow 里 `|| secrets.<旧名>` 的兜底。
-4. 删除旧 secret。
+1. GitHub `Settings → Variables` 中 `hub_docker_hub_uname` 就位。
+2. GitHub `Settings → Secrets` 中 `hub_docker_hub_passwd`、`key_*` 就位。
+3. CNB 密钥仓库 `aliyun.yml` 就位。
+4. 删除 workflow 里 `|| secrets.<旧名>` 的兜底。
+5. 删除 GitHub 旧 secret。

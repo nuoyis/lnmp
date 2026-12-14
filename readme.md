@@ -28,9 +28,11 @@ nginx采用全局抹掉版本号方式对外提供服务，对使用用户更安
 ## 构建方法
 1. 采取github-actions(arm64 + amd64)自动构建并检测镜像
 
-## CI/CD 变量规范
+## CI/CD
 
-流水线变量与密钥的命名、迁移规则见 [.github/PIPELINE_VARIABLES.md](.github/PIPELINE_VARIABLES.md)。
+- GitHub Actions：构建 GHCR + Docker Hub，见 [.github/workflows/](.github/workflows/)
+- CNB：构建阿里云 ACR，见 [.cnb.yml](.cnb.yml) 与 [CNB.md](CNB.md)
+- 变量与密钥命名规范见 [.github/PIPELINE_VARIABLES.md](.github/PIPELINE_VARIABLES.md)
 
 ## 结尾
 欢迎使用该镜像来部署你的站点,使用php仅需include就行开启https/https3

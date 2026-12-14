@@ -23,12 +23,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
-  # 新变量优先；未创建时回退旧 secret，保证迁移期流水线不断
+  # GitHub Actions 只负责 GHCR + Docker Hub；阿里云 ACR 由 .cnb.yml 在 CNB 构建
   HUB_DOCKER_HUB_UNAME: ${{ vars.hub_docker_hub_uname || secrets.DOCKERHUB_USERNAME }}
-  HUB_DOCKER_ALIYUN_UNAME: ${{ vars.hub_docker_aliyun_uname || secrets.ALIYUN_DOCKER_USERNAME }}
-  # 阿里云登录用户名与镜像命名空间可能不同，命名空间单独取变量
-  HUB_DOCKER_ALIYUN_NAMESPACE: ${{ vars.hub_docker_aliyun_namespace || 'nuoyis' }}
 
 jobs:
   lnmp-builds:
@@ -76,17 +72,15 @@ jobs:
           docker logs ${{ matrix.build_type }}-test
       - name: Run CI test
         run: docker exec ${{ matrix.build_type }}-test /web/healthcheck.sh
-      - name: Log in to Docker Hub and Aliyun ACR
+      - name: Log in to Docker Hub
         uses: nick-fields/retry@v2
         env:
           HUB_DOCKER_HUB_PASSWD: ${{ secrets.hub_docker_hub_passwd || secrets.DOCKERHUB_TOKEN }}
-          HUB_DOCKER_ALIYUN_PASSWD: ${{ secrets.hub_docker_aliyun_passwd || secrets.ALIYUN_DOCKER_PASSWORD }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           command: |
             echo "$HUB_DOCKER_HUB_PASSWD" | docker login -u "$HUB_DOCKER_HUB_UNAME" --password-stdin
-            echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
       - name: lnmp docker push
         uses: nick-fields/retry@v2
         with:
@@ -94,26 +88,22 @@ jobs:
           max_attempts: 3
           command: |
             docker tag ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:dev-${{ matrix.arch }} $HUB_DOCKER_HUB_UNAME/${{ matrix.build_type }}:dev-${{ matrix.arch }}
-            docker tag ghcr.io/${{ github.repository_owner }}/${{ matrix.build_type }}:dev-${{ matrix.arch }} $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/${{ matrix.build_type }}:dev-${{ matrix.arch }}
             docker push $HUB_DOCKER_HUB_UNAME/${{ matrix.build_type }}:dev-${{ matrix.arch }}
-            docker push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/${{ matrix.build_type }}:dev-${{ matrix.arch }}
   
   create-manifest:
     runs-on: ubuntu-24.04
     needs: [lnmp-builds,ci-test-and-push]
     steps:
       - uses: actions/checkout@v4
-      - name: Log in to Docker Hub and Aliyun ACR
+      - name: Log in to Docker Hub
         uses: nick-fields/retry@v2
         env:
           HUB_DOCKER_HUB_PASSWD: ${{ secrets.hub_docker_hub_passwd || secrets.DOCKERHUB_TOKEN }}
-          HUB_DOCKER_ALIYUN_PASSWD: ${{ secrets.hub_docker_aliyun_passwd || secrets.ALIYUN_DOCKER_PASSWORD }}
         with:
           timeout_minutes: 10
           max_attempts: 3
           command: |
             echo "$HUB_DOCKER_HUB_PASSWD" | docker login -u "$HUB_DOCKER_HUB_UNAME" --password-stdin
-            echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
       - name: Create & Push Multi-arch Manifest
         uses: nick-fields/retry@v2
         with:
@@ -124,15 +114,7 @@ jobs:
               --amend $HUB_DOCKER_HUB_UNAME/lnmp-np:dev-amd64 \
               --amend $HUB_DOCKER_HUB_UNAME/lnmp-np:dev-arm64
             docker manifest push $HUB_DOCKER_HUB_UNAME/lnmp-np:dev
-            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev-amd64 \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev-arm64
-            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp-np:dev
             docker manifest create $HUB_DOCKER_HUB_UNAME/lnmp:dev \
               --amend $HUB_DOCKER_HUB_UNAME/lnmp:dev-amd64 \
               --amend $HUB_DOCKER_HUB_UNAME/lnmp:dev-arm64
             docker manifest push $HUB_DOCKER_HUB_UNAME/lnmp:dev
-            docker manifest create $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev-amd64 \
-              --amend $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev-arm64
-            docker manifest push $ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/lnmp:dev

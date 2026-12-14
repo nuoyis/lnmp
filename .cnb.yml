@@ -1,0 +1,164 @@
+# CNB 流水线：阿里云 ACR 构建与推送
+#
+# 平台分工：
+#   GitHub Actions -> GHCR（构建/测试中转）+ Docker Hub
+#   CNB（本文件）  -> 阿里云 ACR
+#
+# 凭据来自 CNB 密钥仓库的 aliyun.yml：
+#   HUB_DOCKER_ALIYUN_UNAME
+#   HUB_DOCKER_ALIYUN_PASSWD
+# 详见 CNB.md。
+
+main:
+  push:
+    - name: aliyun-main
+      ifModify:
+        - 'start.sh'
+        - 'Dockerfile'
+        - 'config/**'
+        - 'software/**'
+        - '.cnb.yml'
+        - 'lnmp-np/**'
+        - 'lnmp/**'
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 8
+      services:
+        - docker
+      env:
+        ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
+        HUB_DOCKER_ALIYUN_NAMESPACE: nuoyis
+        CNB_ALIYUN_SECRETS: https://cnb.cool/nuoyis/lnmp-secrets/-/blob/main/aliyun.yml
+      imports:
+        - ${CNB_ALIYUN_SECRETS}
+      stages:
+        - name: compute release tag
+          script: |
+            set -eu
+            if [ "$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)" = "true" ]; then
+              git fetch --unshallow --tags --quiet 2>/dev/null || git fetch --tags --force --quiet
+            else
+              git fetch --tags --force --quiet
+            fi
+            latest="$(git describe --tags --abbrev=0 2>/dev/null || true)"
+            if [ -z "$latest" ]; then
+              version="0.0.1"
+            elif [ "$(git rev-list -n 1 "$latest")" = "${CNB_COMMIT}" ]; then
+              version="${latest#v}"
+            else
+              ver="${latest#v}"
+              maj="${ver%%.*}"; rest="${ver#*.}"
+              min="${rest%%.*}"; patch="${rest#*.}"
+              [ -n "$maj" ] || maj=0
+              [ -n "$min" ] || min=0
+              case "$patch" in ''|*[!0-9]*) patch=0 ;; esac
+              patch=$((patch + 1))
+              version="$maj.$min.$patch"
+            fi
+            printf '%s' "$version"
+          exports:
+            stdout: RELEASE_TAG
+        - name: docker login aliyun
+          script: |
+            echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
+        - name: build and push multi-arch
+          jobs:
+            - name: lnmp-np
+              script: |
+                set -eu
+                build_type="lnmp-np"
+                build_dir="build-${build_type}"
+                rm -rf "$build_dir"
+                mkdir -p "$build_dir/config" "$build_dir/software"
+                cp -r "$build_type"/config/* "$build_dir/config"
+                cp -r software/* "$build_dir/software"
+                cp -r config/* "$build_dir/config"
+                cp Dockerfile versions.json "$build_dir/"
+                docker buildx build \
+                  --platform linux/amd64,linux/arm64 \
+                  --no-cache \
+                  --build-arg BUILD_TYPE="$build_type" \
+                  -t "$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/$build_type:$RELEASE_TAG" \
+                  -t "$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/$build_type:latest" \
+                  --push "$build_dir"
+            - name: lnmp
+              script: |
+                set -eu
+                build_type="lnmp"
+                build_dir="build-${build_type}"
+                rm -rf "$build_dir"
+                mkdir -p "$build_dir/config" "$build_dir/software"
+                cp -r "$build_type"/config/* "$build_dir/config"
+                cp -r software/* "$build_dir/software"
+                cp -r config/* "$build_dir/config"
+                cp Dockerfile versions.json "$build_dir/"
+                docker buildx build \
+                  --platform linux/amd64,linux/arm64 \
+                  --no-cache \
+                  --build-arg BUILD_TYPE="$build_type" \
+                  -t "$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/$build_type:$RELEASE_TAG" \
+                  -t "$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/$build_type:latest" \
+                  --push "$build_dir"
+
+dev:
+  push:
+    - name: aliyun-dev
+      ifModify:
+        - 'start.sh'
+        - 'Dockerfile'
+        - 'config/**'
+        - 'software/**'
+        - '.cnb.yml'
+        - 'lnmp-np/**'
+        - 'lnmp/**'
+      runner:
+        tags: cnb:arch:amd64
+        cpus: 8
+      services:
+        - docker
+      env:
+        ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
+        HUB_DOCKER_ALIYUN_NAMESPACE: nuoyis
+        CNB_ALIYUN_SECRETS: https://cnb.cool/nuoyis/lnmp-secrets/-/blob/main/aliyun.yml
+      imports:
+        - ${CNB_ALIYUN_SECRETS}
+      stages:
+        - name: docker login aliyun
+          script: |
+            echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
+        - name: build and push dev
+          jobs:
+            - name: lnmp-np
+              script: |
+                set -eu
+                build_type="lnmp-np"
+                build_dir="build-${build_type}"
+                rm -rf "$build_dir"
+                mkdir -p "$build_dir/config" "$build_dir/software"
+                cp -r "$build_type"/config/* "$build_dir/config"
+                cp -r software/* "$build_dir/software"
+                cp -r config/* "$build_dir/config"
+                cp Dockerfile versions.json "$build_dir/"
+                docker buildx build \
+                  --platform linux/amd64,linux/arm64 \
+                  --no-cache \
+                  --build-arg BUILD_TYPE="$build_type" \
+                  -t "$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/$build_type:dev" \
+                  --push "$build_dir"
+            - name: lnmp
+              script: |
+                set -eu
+                build_type="lnmp"
+                build_dir="build-${build_type}"
+                rm -rf "$build_dir"
+                mkdir -p "$build_dir/config" "$build_dir/software"
+                cp -r "$build_type"/config/* "$build_dir/config"
+                cp -r software/* "$build_dir/software"
+                cp -r config/* "$build_dir/config"
+                cp Dockerfile versions.json "$build_dir/"
+                docker buildx build \
+                  --platform linux/amd64,linux/arm64 \
+                  --no-cache \
+                  --build-arg BUILD_TYPE="$build_type" \
+                  -t "$ALIYUN_REGISTRY/$HUB_DOCKER_ALIYUN_NAMESPACE/$build_type:dev" \
+                  --push "$build_dir"
