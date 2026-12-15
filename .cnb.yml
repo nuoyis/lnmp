@@ -27,7 +27,7 @@ main:
       env:
         ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
         HUB_DOCKER_ALIYUN_NAMESPACE: nuoyis
-        CNB_ALIYUN_SECRETS: https://cnb.cool/nuoyis/lnmp-secrets/-/blob/main/aliyun.yml
+        CNB_ALIYUN_SECRETS: https://cnb.cool/nuoyis/secrets/-/blob/main/aliyun.yml
       imports:
         - ${CNB_ALIYUN_SECRETS}
       stages:
@@ -119,7 +119,7 @@ dev:
       env:
         ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
         HUB_DOCKER_ALIYUN_NAMESPACE: nuoyis
-        CNB_ALIYUN_SECRETS: https://cnb.cool/nuoyis/lnmp-secrets/-/blob/main/aliyun.yml
+        CNB_ALIYUN_SECRETS: https://cnb.cool/nuoyis/secrets/-/blob/main/aliyun.yml
       imports:
         - ${CNB_ALIYUN_SECRETS}
       stages:

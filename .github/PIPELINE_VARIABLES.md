@@ -103,7 +103,7 @@ steps:
 
 阿里云由 CNB 的 `.cnb.yml` 负责，GitHub Actions 不再登录阿里云。
 
-CNB 密钥仓库文件（例如 `nuoyis/lnmp-secrets/aliyun.yml`）：
+CNB 密钥仓库文件（`nuoyis/secrets/aliyun.yml`）：
 
 ```yaml
 HUB_DOCKER_ALIYUN_UNAME: "<阿里云登录用户名>"
@@ -117,7 +117,7 @@ env:
   ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
   HUB_DOCKER_ALIYUN_NAMESPACE: nuoyis
 imports:
-  - https://cnb.cool/nuoyis/lnmp-secrets/-/blob/main/aliyun.yml
+  - https://cnb.cool/nuoyis/secrets/-/blob/main/aliyun.yml
 stages:
   - name: docker login aliyun
     script: echo "$HUB_DOCKER_ALIYUN_PASSWD" | docker login -u "$HUB_DOCKER_ALIYUN_UNAME" --password-stdin "$ALIYUN_REGISTRY"
@@ -208,7 +208,7 @@ Secrets：
 
 ### CNB（阿里云 ACR）
 
-CNB 密钥仓库 `nuoyis/lnmp-secrets` 的 `aliyun.yml`：
+CNB 密钥仓库 `nuoyis/secrets` 的 `aliyun.yml`：
 
 - `HUB_DOCKER_ALIYUN_UNAME`（待建）
 - `HUB_DOCKER_ALIYUN_PASSWD`（待建）

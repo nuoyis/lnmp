@@ -31,7 +31,7 @@ GitHub 不再登录/推送阿里云；阿里云镜像全部由 CNB 构建。
 
 ## 2. 必须先在 CNB 创建密钥仓库
 
-CNB 不允许把密码写进 `.cnb.yml`，也不允许把密钥文件放在公开仓库。需要在 CNB 建一个**密钥仓库**（KeyStore），例如 `nuoyis/lnmp-secrets`，在里面新建 `aliyun.yml`：
+CNB 不允许把密码写进 `.cnb.yml`，也不允许把密钥文件放在公开仓库。本仓库使用 **密钥仓库**（KeyStore）`nuoyis/secrets`，`aliyun.yml` 已放在其根目录：
 
 ```yaml
 HUB_DOCKER_ALIYUN_UNAME: "你的阿里云登录用户名"
@@ -47,7 +47,7 @@ allow_branches:
 
 > 阿里云 ACR 的**登录用户名**和**镜像命名空间**可能不是同一个值：登录名填 `HUB_DOCKER_ALIYUN_UNAME`，镜像命名空间在 `.cnb.yml` 的 `HUB_DOCKER_ALIYUN_NAMESPACE` 里，当前固定为 `nuoyis`。
 
-如果密钥仓库不叫 `nuoyis/lnmp-secrets`，改 `.cnb.yml` 里的这一行即可：
+如果密钥仓库不叫 `nuoyis/secrets`，改 `.cnb.yml` 里的这一行即可：
 
 ```yaml
 CNB_ALIYUN_SECRETS: https://cnb.cool/<你的密钥仓库>/-/blob/main/aliyun.yml
@@ -76,7 +76,7 @@ GitHub 的 `.github/workflows/sync-cnb.yaml` 会把 `main` 推送到 CNB 镜像�
 首次上线顺序建议：
 
 1. 先在本仓库 `main` 合并 `.cnb.yml` 和 `CNB.md`；
-2. 在 CNB 创建密钥仓库 `nuoyis/lnmp-secrets`，填好 `aliyun.yml`；
+2. 确认 CNB 密钥仓库 `nuoyis/secrets` 根目录的 `aliyun.yml` 已填好；
 3. 手动触发一次 GitHub 的 `Sync to CNB`（或等下一次 main push）；
 4. 在 CNB 页面手动运行一次 `aliyun-main`（`.cnb.yml` 变更本身不会自动触发构建），检查日志里的 `docker buildx` 和 `docker push`。
 
