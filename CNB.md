@@ -78,7 +78,7 @@ GitHub 的 `.github/workflows/sync-cnb.yaml` 会把 `main` 推送到 CNB 镜像�
 1. 先在本仓库 `main` 合并 `.cnb.yml` 和 `CNB.md`；
 2. 确认 CNB 密钥仓库 `nuoyis/secrets` 根目录的 `aliyun.yml` 已填好；
 3. 手动触发一次 GitHub 的 `Sync to CNB`（或等下一次 main push）；
-4. 在 CNB 页面手动运行一次 `aliyun-main`（`.cnb.yml` 变更本身不会自动触发构建），检查日志里的 `docker buildx` 和 `docker push`。
+4. 在 CNB 分支页点「构建」运行一次 `aliyun-main`（或推送一次 `Dockerfile` / `start.sh` / `config/**` 等变更），检查日志里的 `docker buildx` 和 `docker push`。
 
 > CNB 首次构建会跑 `lnmp-np` 和 `lnmp` 两套镜像，耗时较长；建议先在 CNB 页面手动触发 `aliyun-main` 观察一次。
 
