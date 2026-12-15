@@ -8,6 +8,8 @@ ARG TARGETARCH
 ARG TARGETVARIANT
 # lnmp和lnmp-np定义
 ARG BUILD_TYPE=lnmp
+# 本地低内存构建可传 --build-arg BUILD_JOBS=2；默认仍用全部核心
+ARG BUILD_JOBS=
 # debian源配置禁止弹窗
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -17,10 +19,6 @@ RUN sed -i 's/http:\/\/deb.debian.org/https:\/\/mirrors.aliyun.com/g' /etc/apt/s
     apt -o Acquire::https::Verify-Peer=false -o Acquire::https::Verify-Host=false install -y ca-certificates;\
     apt install -y curl dos2unix vim jq wget autoconf bison re2c make procps gcc cmake g++ bison libicu-dev inetutils-ping pkg-config build-essential libpcre2-dev libncurses5-dev gnutls-dev zlib1g-dev libxslt1-dev libpng-dev libjpeg-dev libfreetype6-dev libxml2-dev libsqlite3-dev libbz2-dev libcurl4-openssl-dev libxpm-dev libzip-dev libonig-dev libgd-dev libaio-dev libgeoip-dev;\
     rm -rf /var/lib/apt/lists/* /var/cache/apt/*
-
-# 目录初始化
-RUN export $(cat /tmp/build/version.env); \
-mkdir -p /tmp/build/php-$PHP_LATEST_VERSION/ext/php-redis /tmp/build/php-7.4.33/ext/php-redis /web/{logs/{mariadb,nginx,php/{latest,stable}},nginx/{conf,webside/default,server/$NGINX_VERSION/conf/ssl}} /var/run/php/{stable,latest} /web/{supervisord,mariadb/{bin,data,config,logs}}
 
 COPY versions.json /web/versions.json
 COPY software/openssl-3.5.5.tar.gz /tmp/build/openssl-3.5.5.tar.gz
@@ -38,6 +36,8 @@ MARIADB_LATEST_VERSION=$(jq -r '.versions.mariadb' /web/versions.json)
 echo "ENV NGINX_VERSION=$NGINX_VERSION" >> /tmp/build/version.env
 echo "ENV PHP_LATEST_VERSION=$PHP_LATEST_VERSION" >> /tmp/build/version.env
 echo "ENV MARIADB_LATEST_VERSION=$MARIADB_LATEST_VERSION" >> /tmp/build/version.env
+# version.env 生成后再创建目录，避免 $PHP_LATEST_VERSION / $NGINX_VERSION 为空
+mkdir -p /tmp/build/php-$PHP_LATEST_VERSION/ext/php-redis /tmp/build/php-7.4.33/ext/php-redis /web/{logs/{mariadb,nginx,php/{latest,stable}},nginx/{conf,webside/default,server/$NGINX_VERSION/conf/ssl}} /var/run/php/{stable,latest} /web/{supervisord,mariadb/{bin,data,config,logs}}
 echo nginx: $NGINX_VERSION
 echo php_latest: $PHP_LATEST_VERSION
 echo php_stable: 7.4.33
@@ -61,6 +61,7 @@ tar -xzf openssl-1.1.1w.tar.gz
 tar -xzf curl-7.87.0.tar.gz
 cp -r phpredis-6.1.0/* php-$PHP_LATEST_VERSION/ext/php-redis
 cp -r phpredis-6.1.0/* php-7.4.33/ext/php-redis
+rm -f /tmp/build/*.tar.gz
 EOF
 
 # Nginx编译
@@ -102,8 +103,9 @@ sed -i 's/Server: nginx/Server: nuoyis server/g' ./src/http/ngx_http_header_filt
     --with-stream_ssl_preread_module \
     --with-cc-opt="-static" \
     --with-ld-opt="-static"
-make -j$(nproc)
+make -j${BUILD_JOBS:-$(nproc)}
 make install
+rm -rf /tmp/build/nginx-$NGINX_VERSION
 EOF
 
 # PHP综合构建
@@ -117,11 +119,11 @@ if [ "$TARGETARCH" == "arm64" ]; then
 else
     ./config $CONFIGURE_OPTS
 fi
-make -j$(nproc)
+make -j${BUILD_JOBS:-$(nproc)}
 make install
 cd /tmp/build/curl-7.87.0
 ./configure --prefix=/tmp/build/curl-openssl --with-ssl=/tmp/build/software/openssl-1.1.1 --disable-shared --enable-static
-make -j$(nproc)
+make -j${BUILD_JOBS:-$(nproc)}
 make install
 cd /tmp/build/openssl-3.5.5
 CONFIGURE_OPTS="--prefix=/tmp/build/software/openssl-3.5.5 --openssldir=/tmp/build/software/openssl-3.5.5 no-shared no-dso no-tests"
@@ -130,7 +132,7 @@ if [ "$TARGETARCH" == "arm64" ]; then
 else
     ./config $CONFIGURE_OPTS
 fi
-make -j$(nproc)
+make -j${BUILD_JOBS:-$(nproc)}
 make install
 for phpversion in 7.4.33 $PHP_LATEST_VERSION; do
     if [ "$phpversion" == "7.4.33" ]; then
@@ -191,12 +193,12 @@ for phpversion in 7.4.33 $PHP_LATEST_VERSION; do
         --enable-session \
         --enable-php-redis \
         $PHPCONFIG
-    make -j$(nproc)
+    make -j${BUILD_JOBS:-$(nproc)}
     make install
 done
 mv /web/php/latest/etc/php-fpm.conf.default /web/php/latest/etc/php-fpm.conf
 mv /web/php/stable/etc/php-fpm.conf.default /web/php/stable/etc/php-fpm.conf
-rm -rf /web/php/*/include /web/php/*/lib/php/tmp /web/php/*/php/man /tmp/build/curl-openssl /tmp/build/php
+rm -rf /web/php/*/include /web/php/*/lib/php/tmp /web/php/*/php/man /tmp/build/curl-openssl /tmp/build/php /tmp/build/openssl-1.1.1w /tmp/build/curl-7.87.0 /tmp/build/openssl-3.5.5 /tmp/build/php-7.4.33 /tmp/build/php-$PHP_LATEST_VERSION
 EOF
 
 # mariadb 编译
@@ -234,7 +236,7 @@ if [ "$BUILD_TYPE" == "lnmp" ]; then
         -DDEFAULT_COLLATION=utf8mb4_general_ci \
         -DMYSQL_USER=web \
         -DMYSQL_UNIX_ADDR=/run/mariadb/mariadb.sock
-    make -j$(nproc)
+    make -j${BUILD_JOBS:-$(nproc)}
     make install
     strip /web/mariadb/bin/* /web/mariadb/lib/*.so* || true
     rm -rf /web/mariadb/mysql-test /web/mariadb/sql-bench /web/mariadb/man /web/mariadb/include /web/mariadb/docs /tmp/build/*
@@ -282,6 +284,25 @@ chmod -R 775 /web;
 chmod g+s /web;
 chmod +x /web/start.sh;
 chmod +x /web/healthcheck.sh;
+EOF
+
+# 最终瘦身：不改运行行为，只删除开发/调试文件并 strip 运行二进制
+RUN <<EOF
+set -eu
+# 静态库 / libtool 归档不参与运行
+find /web -type f \( -name '*.a' -o -name '*.la' -o -name '*.prl' \) -delete
+# 调试器、PEAR 文档与测试
+rm -f /web/php/*/bin/phpdbg
+rm -rf /web/php/*/lib/php/doc /web/php/*/lib/php/test
+# MariaDB 文档
+rm -rf /web/mariadb/share/doc /web/mariadb/share/man
+# strip 运行二进制
+for f in /web/php/*/bin/* /web/php/*/sbin/* /web/nginx/server/sbin/* /web/mariadb/bin/*; do
+    [ -f "$f" ] || continue
+    strip --strip-unneeded "$f" 2>/dev/null || true
+done
+# strip PHP 扩展
+find /web/php -type f -name '*.so' -exec strip --strip-unneeded {} + 2>/dev/null || true
 EOF
 
 # 创建最终镜像
