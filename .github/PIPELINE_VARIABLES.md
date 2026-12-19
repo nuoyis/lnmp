@@ -226,3 +226,7 @@ GitHub 侧的 `ALIYUN_DOCKER_USERNAME` / `ALIYUN_DOCKER_PASSWORD` 已不再被�
 3. CNB 密钥仓库 `aliyun.yml` 就位。
 4. 删除 workflow 里 `|| secrets.<旧名>` 的兜底。
 5. 删除 GitHub 旧 secret。
+
+## 规范化状态
+
+GitHub 侧 Secret/Variable 名称统一为平台展示的大写形式，但 workflow 一律使用小写规范名；迁移期保留旧名兜底，不影响当前构建。CNB 侧统一复用 bing-auto 的 imports + ACR 登录方式，Docker Hub workflow 与 CNB ACR workflow 分离。
