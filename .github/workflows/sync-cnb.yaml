@@ -24,7 +24,7 @@ jobs:
       - name: Sync to CNB Repository
         env:
           # 规范名优先，旧 secret 兜底；迁移完成后删除 || 后的旧名
-          PLUGIN_USERNAME: ${{ secrets.key_git_username || 'cnb' }}
+          PLUGIN_USERNAME: ${{ secrets.key_git_username || secrets.KEY_GIT_USERNAME || 'cnb' }}
           PLUGIN_PASSWORD: ${{ secrets.key_git_passwd || secrets.GIT_PASSWORD }}
         run: |
           docker run --rm \
